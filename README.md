@@ -13,11 +13,22 @@ cp target/release/wt ~/.local/bin/   # or anywhere on your PATH
 
 ```text
 wt -h | --help
-wt <subcommand> [args...]           # passed through to: git worktree
+wt <subcommand> [args...]           # passed through to: git worktree (except add/remove)
 wt add [--no-cursor] [--no-setup] [-p <path>] <branch>
+wt remove <branch>
 ```
 
-Any subcommand other than `add` is forwarded directly to `git worktree` (e.g. `wt list`, `wt remove foo`).
+Subcommands other than `add` and `remove` are forwarded directly to `git worktree` (e.g. `wt list`, `wt prune`).
+
+### Zsh completions (optional)
+
+Static completion (subcommands and flags) and dynamic completion for `wt remove` (branches that have a worktree) are available via `clap_complete`:
+
+```bash
+echo 'source <(COMPLETE=zsh wt)' >> ~/.zshrc
+```
+
+Re-source your shell or open a new terminal after installing `wt` on your `PATH`.
 
 ### `wt add`
 

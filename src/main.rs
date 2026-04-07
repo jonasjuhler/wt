@@ -1,11 +1,15 @@
 mod add;
 mod config;
+mod remove;
 mod sanitize;
 
 use std::env;
 use std::process::{self, Command};
 
+use clap::CommandFactory;
 use clap::Parser;
+use clap_complete::engine::ArgValueCandidates;
+use clap_complete::env::CompleteEnv;
 
 /// Git worktree wrapper with automatic path layout, setup, and Cursor launch.
 ///
@@ -28,6 +32,9 @@ use clap::Parser;
 ///
 /// For advanced git worktree add options (--detach, commit-ish, etc.) use git directly:
 ///   git worktree add ...
+///
+/// Zsh completions (optional):
+///   echo 'source <(COMPLETE=zsh wt)' >> ~/.zshrc
 #[derive(Parser)]
 #[command(name = "wt", version, about, long_about = None)]
 enum Cli {
@@ -71,9 +78,18 @@ Examples:
         /// Branch name to check out (created if it doesn't exist)
         branch: String,
     },
+
+    /// Remove a worktree and its local branch (fails if remote branch still exists or is unmerged)
+    Remove {
+        /// Branch name whose worktree should be removed
+        #[arg(add = ArgValueCandidates::new(remove::worktree_branch_candidates))]
+        branch: String,
+    },
 }
 
 fn main() {
+    CompleteEnv::with_factory(|| Cli::command()).complete();
+
     let raw_args: Vec<String> = env::args().collect();
 
     // If no subcommand or unrecognized subcommand, pass through to git worktree.
@@ -86,7 +102,7 @@ fn main() {
     let first = &raw_args[1];
 
     match first.as_str() {
-        "add" | "-h" | "--help" | "-V" | "--version" => {
+        "add" | "remove" | "-h" | "--help" | "-V" | "--version" => {
             let cli = Cli::parse();
             match cli {
                 Cli::Add {
@@ -101,6 +117,9 @@ fn main() {
                         no_cursor,
                         no_setup,
                     });
+                }
+                Cli::Remove { branch } => {
+                    remove::run(remove::RemoveArgs { branch });
                 }
             }
         }
