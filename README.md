@@ -67,7 +67,7 @@ Place this file at the root of your repository (next to `.git`):
 
 After a successful `wt add`, setup runs in this order:
 
-1. `**copyFiles**` -- each path (relative to repo root) is copied from the main worktree into the same location in the new worktree. Parent directories are created automatically.
+1. `**copyFiles**` -- each path (relative to repo root) is copied from the main worktree into the same location in the new worktree. Parent directories are created automatically. Entries can be files or folders; folders are copied recursively.
 2. `**installCommands**` -- each command is run via `sh -c` with the working directory set to the new worktree. Execution stops on the first failure.
 
 Copies always run before install commands so tools like `uv sync` or `npm install` can see files such as `.env` that were just copied in.

@@ -134,20 +134,55 @@ fn copy_files(files: &[String], repo_root: &Path, worktree: &Path) {
             continue;
         }
 
-        if let Some(parent) = dst.parent() {
-            if let Err(e) = fs::create_dir_all(parent) {
-                eprintln!("wt: copyFiles: failed to create {}: {e}", parent.display());
-                process::exit(1);
-            }
+        if src.is_dir() {
+            copy_dir_recursive(&src, &dst, file);
+        } else {
+            copy_single_file(&src, &dst, file);
         }
+    }
+}
 
-        if let Err(e) = fs::copy(&src, &dst) {
-            eprintln!("wt: copyFiles: failed to copy {file}: {e}");
+fn copy_dir_recursive(src: &Path, dst: &Path, label: &str) {
+    if let Err(e) = fs::create_dir_all(dst) {
+        eprintln!("wt: copyFiles: failed to create {}: {e}", dst.display());
+        process::exit(1);
+    }
+    let entries = match fs::read_dir(src) {
+        Ok(e) => e,
+        Err(e) => {
+            eprintln!("wt: copyFiles: failed to read dir {label}: {e}");
             process::exit(1);
         }
-
-        eprintln!("wt: copied {file}");
+    };
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| {
+            eprintln!("wt: copyFiles: failed to read entry in {label}: {e}");
+            process::exit(1);
+        });
+        let src_child = entry.path();
+        let dst_child = dst.join(entry.file_name());
+        let child_label = src_child.to_string_lossy();
+        if src_child.is_dir() {
+            copy_dir_recursive(&src_child, &dst_child, &child_label);
+        } else {
+            copy_single_file(&src_child, &dst_child, &child_label);
+        }
     }
+    eprintln!("wt: copied {label}/");
+}
+
+fn copy_single_file(src: &Path, dst: &Path, label: &str) {
+    if let Some(parent) = dst.parent() {
+        if let Err(e) = fs::create_dir_all(parent) {
+            eprintln!("wt: copyFiles: failed to create {}: {e}", parent.display());
+            process::exit(1);
+        }
+    }
+    if let Err(e) = fs::copy(src, dst) {
+        eprintln!("wt: copyFiles: failed to copy {label}: {e}");
+        process::exit(1);
+    }
+    eprintln!("wt: copied {label}");
 }
 
 fn run_install_commands(commands: &[String], worktree: &Path) {
