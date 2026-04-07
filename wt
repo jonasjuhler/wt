@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+wt - convenience wrapper around git worktree
+
+Usage:
+  wt [-h | --help]
+  wt <git-worktree-args>...    # passed through to: git worktree <args>
+
+  wt add [options] <branch>
+
+Add creates a worktree for <branch>. The directory is:
+  $WORKTREES_PATH/<branch>     if WORKTREES_PATH is set, or
+  <path> from -p               if -p is given (exact path)
+
+Options for add:
+  -p <path>       exact filesystem path for the new worktree
+  --no-cursor     do not run: cursor <path>
+  --no-script     do not run .wtscript after a successful add
+
+After a successful add, if .wtscript exists at the repository root it is
+executed with bash with the new worktree as the working directory.
+
+Environment:
+  WORKTREES_PATH   default parent directory for worktrees (the branch name is
+                   appended as a subdirectory). Required when -p is not used.
+
+Examples:
+  export WORKTREES_PATH=~/worktrees
+  wt add my-feature
+  wt add -p /tmp/try-my-feature my-feature
+  wt list
+
+For advanced git worktree add options (e.g. --detach, commit-ish), use:
+  git worktree add ...
+EOF
+}
+
+wt_add() {
+  local no_cursor=false no_script=false
+  local explicit_path=""
+  local -a pos=()
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-cursor)
+        no_cursor=true
+        shift
+        ;;
+      --no-script)
+        no_script=true
+        shift
+        ;;
+      -p)
+        if [[ $# -lt 2 ]]; then
+          echo "wt: -p requires a path" >&2
+          exit 1
+        fi
+        explicit_path="$2"
+        shift 2
+        ;;
+      -*)
+        echo "wt: unknown option: $1" >&2
+        echo "wt: for advanced usage, run: git worktree add ..." >&2
+        exit 1
+        ;;
+      *)
+        pos+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  if [[ ${#pos[@]} -ne 1 ]]; then
+    echo "wt: 'add' requires exactly one branch name" >&2
+    exit 1
+  fi
+
+  local branch="${pos[0]}"
+  local worktree_path
+
+  if [[ -n "$explicit_path" ]]; then
+    worktree_path="$explicit_path"
+  elif [[ -n "${WORKTREES_PATH:-}" ]]; then
+    worktree_path="${WORKTREES_PATH%/}/$branch"
+  else
+    echo "wt: set WORKTREES_PATH or use -p <path> to choose where the worktree is created" >&2
+    exit 1
+  fi
+
+  worktree_path="${worktree_path/#\~/$HOME}"
+
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+    echo "wt: not a git repository" >&2
+    exit 1
+  }
+
+  if git show-ref --verify --quiet "refs/heads/$branch"; then
+    git worktree add "$worktree_path" "$branch"
+  else
+    git worktree add -b "$branch" "$worktree_path"
+  fi
+
+  local git_common repo_root script_path
+  git_common=$(git rev-parse --path-format=absolute --git-common-dir)
+  repo_root=$(dirname "$git_common")
+  script_path="$repo_root/.wtscript"
+
+  if [[ "$no_script" != true && -f "$script_path" ]]; then
+    (cd "$worktree_path" && bash "$script_path") || exit $?
+  fi
+
+  if [[ "$no_cursor" != true ]]; then
+    cursor "$worktree_path"
+  fi
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then
+    usage
+    exit 0
+  fi
+
+  case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    add)
+      shift
+      wt_add "$@"
+      ;;
+    *)
+      exec git worktree "$@"
+      ;;
+  esac
+}
+
+main "$@"
