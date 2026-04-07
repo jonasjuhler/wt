@@ -1,68 +1,79 @@
 # wt
 
-A small shell wrapper around `git worktree` with a simplified `wt add` command, optional `.wtscript` hook, and opening new worktrees in [Cursor](https://cursor.com/).
+A Rust CLI wrapper around `git worktree` with a simplified `add` command, declarative post-setup via `.wt/config.json`, and automatic Cursor launch.
 
 ## Install
 
-Make the script executable and put it on your `PATH`:
-
 ```bash
-chmod +x wt
-ln -s "$(pwd)/wt" ~/.local/bin/wt   # or another directory on PATH
+cargo build --release
+cp target/release/wt ~/.local/bin/   # or anywhere on your PATH
 ```
 
 ## Usage
 
 ```text
-wt [-h | --help]
-wt <git-worktree-args>...    # same as: git worktree <args>
-
-wt add [options] <branch>
+wt -h | --help
+wt <subcommand> [args...]           # passed through to: git worktree
+wt add [--no-cursor] [--no-setup] [-p <path>] <branch>
 ```
 
-- **Passthrough:** Any subcommand other than `add` is forwarded to `git worktree` (e.g. `wt list`, `wt remove <path>`).
-- **`wt add`:** Creates a worktree for `<branch>` and runs `cursor <path>` unless `--no-cursor` is set. If the branch does not exist yet, it is created from the current `HEAD`; if it already exists, it is checked out in the new worktree.
+Any subcommand other than `add` is forwarded directly to `git worktree` (e.g. `wt list`, `wt remove foo`).
 
-### Where the worktree is created
+### `wt add`
 
-1. **`wt add -p <path> <branch>`** — use `<path>` as the exact directory for the worktree.
-2. **`wt add <branch>`** — requires **`WORKTREES_PATH`**. The worktree is created at `$WORKTREES_PATH/<branch>`.
+Creates a worktree for `<branch>` (creating the branch if it doesn't exist), runs optional setup, and opens the worktree in Cursor.
 
-If neither `-p` nor `WORKTREES_PATH` is set, `wt add` prints an error.
+**Where the worktree is created:**
 
-### Options for `wt add`
+| Scenario              | Worktree path              |
+| --------------------- | -------------------------- |
+| `-p /some/path` given | `/some/path` (exact)       |
+| `WORKTREES_PATH` set  | `$WORKTREES_PATH/<repo-basename>/<sanitized-branch>` |
+| Neither               | Error                      |
 
-| Flag | Meaning |
-|------|---------|
-| `-p <path>` | Exact path for the new worktree |
-| `--no-cursor` | Do not launch Cursor |
-| `--no-script` | Do not run `.wtscript` after a successful add |
+The branch name is sanitized for safe filesystem use: `/` and other special characters are replaced with `-`, consecutive dashes are collapsed, and leading/trailing `-`/`.` are trimmed. The raw branch name is still passed to Git unchanged. `-p` bypasses this layout entirely.
 
-### `.wtscript`
+**Flags:**
 
-If a file named `.wtscript` exists at the repository root (the directory that contains the shared `.git` directory), it is executed with `bash` after a successful `wt add`. The working directory is the new worktree. Use it for installs, env setup, etc.
+| Flag          | Effect                                                     |
+| ------------- | ---------------------------------------------------------- |
+| `-p <path>`   | Exact filesystem path for the new worktree                 |
+| `--no-cursor` | Skip opening Cursor                                        |
+| `--no-setup`  | Skip `.wt/config.json` setup (copyFiles + installCommands) |
 
-See [`.wtscript.example`](.wtscript.example) for a starting point.
-
-### Help
-
-```bash
-wt -h
-wt --help
-```
-
-## Examples
+### Examples
 
 ```bash
 export WORKTREES_PATH=~/worktrees
-wt add feature/login
-wt add -p /tmp/scratch-login feature/login
-wt add --no-cursor docs-refresh
-wt list
+
+wt add my-feature                          # worktree at ~/worktrees/myrepo/my-feature
+wt add hotfix/max-games                    # worktree at ~/worktrees/myrepo/hotfix-max-games
+wt add -p /tmp/scratch my-feature          # worktree at /tmp/scratch (exact, no sanitization)
+wt add --no-cursor my-feature              # don't open Cursor
+wt add --no-setup my-feature               # skip config.json setup
+wt list                                    # passthrough to git worktree list
 ```
 
-Advanced `git worktree add` usage (detach, specific commits, etc.) is still done with plain Git:
+## `.wt/config.json`
 
-```bash
-git worktree add ...
+Place this file at the root of your repository (next to `.git`):
+
+```json
+{
+  "installCommands": ["uv sync", "npm install"],
+  "copyFiles": [".env", "config/local.yaml"]
+}
 ```
+
+After a successful `wt add`, setup runs in this order:
+
+1. `**copyFiles**` -- each path (relative to repo root) is copied from the main worktree into the same location in the new worktree. Parent directories are created automatically.
+2. `**installCommands**` -- each command is run via `sh -c` with the working directory set to the new worktree. Execution stops on the first failure.
+
+Copies always run before install commands so tools like `uv sync` or `npm install` can see files such as `.env` that were just copied in.
+
+Both fields are optional. If `.wt/config.json` is missing, setup is silently skipped.
+
+## Advanced usage
+
+For features not covered by `wt add` (detach, specific commits, lock, etc.), use `git worktree add` directly.

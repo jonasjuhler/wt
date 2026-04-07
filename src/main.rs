@@ -1,0 +1,121 @@
+mod add;
+mod config;
+mod sanitize;
+
+use std::env;
+use std::process::{self, Command};
+
+use clap::Parser;
+
+/// Git worktree wrapper with automatic path layout, setup, and Cursor launch.
+///
+/// Any subcommand other than `add` is passed through directly to `git worktree`:
+///
+///   wt list
+///   wt remove <path>
+///   wt prune
+///
+/// Environment:
+///   WORKTREES_PATH   Default parent directory for worktrees. When set, `wt add <branch>`
+///                    creates the worktree at $WORKTREES_PATH/<repo-name>/<sanitized-branch>.
+///
+/// .wt/config.json (at repo root):
+///   {
+///     "copyFiles":        [".env", "config/local.yaml"],
+///     "installCommands":  ["uv sync", "npm install"]
+///   }
+///   Files are copied before install commands run. Both fields are optional.
+///
+/// For advanced git worktree add options (--detach, commit-ish, etc.) use git directly:
+///   git worktree add ...
+#[derive(Parser)]
+#[command(name = "wt", version, about, long_about = None)]
+enum Cli {
+    /// Create a worktree for <branch> and open it in Cursor
+    #[command(long_about = "\
+Create a worktree for <branch> and open it in Cursor.
+
+The branch is created if it does not already exist.
+
+Path resolution (first match wins):
+  -p <path>        Use this exact directory for the worktree.
+  WORKTREES_PATH   Worktree at $WORKTREES_PATH/<repo-name>/<sanitized-branch>.
+                   Branch characters like '/' become '-' in the directory name.
+  (neither)        Error.
+
+After a successful add (unless --no-setup):
+  1. Files in 'copyFiles' (.wt/config.json) are copied from the main worktree.
+  2. Commands in 'installCommands' (.wt/config.json) run inside the new worktree.
+  Setup is skipped silently if .wt/config.json does not exist.
+
+Examples:
+  wt add my-feature
+  wt add hotfix/login          # directory: <WORKTREES_PATH>/<repo>/hotfix-login
+  wt add -p /tmp/scratch feat  # exact path, bypasses WORKTREES_PATH layout
+  wt add --no-cursor my-feat
+  wt add --no-setup my-feat
+")]
+    Add {
+        /// Exact filesystem path for the new worktree
+        #[arg(short = 'p', long = "path")]
+        path: Option<String>,
+
+        /// Do not open Cursor after creating the worktree
+        #[arg(long)]
+        no_cursor: bool,
+
+        /// Do not run .wt/config.json setup (copyFiles + installCommands)
+        #[arg(long)]
+        no_setup: bool,
+
+        /// Branch name to check out (created if it doesn't exist)
+        branch: String,
+    },
+}
+
+fn main() {
+    let raw_args: Vec<String> = env::args().collect();
+
+    // If no subcommand or unrecognized subcommand, pass through to git worktree.
+    // We detect this by checking if the first real arg (after the binary name) is
+    // something clap would not parse successfully.
+    if raw_args.len() < 2 {
+        passthrough(&[]);
+    }
+
+    let first = &raw_args[1];
+
+    match first.as_str() {
+        "add" | "-h" | "--help" | "-V" | "--version" => {
+            let cli = Cli::parse();
+            match cli {
+                Cli::Add {
+                    path,
+                    no_cursor,
+                    no_setup,
+                    branch,
+                } => {
+                    add::run(add::AddArgs {
+                        branch,
+                        path,
+                        no_cursor,
+                        no_setup,
+                    });
+                }
+            }
+        }
+        _ => passthrough(&raw_args[1..]),
+    }
+}
+
+fn passthrough(args: &[String]) -> ! {
+    let status = Command::new("git")
+        .arg("worktree")
+        .args(args)
+        .status()
+        .unwrap_or_else(|e| {
+            eprintln!("wt: failed to run git: {e}");
+            process::exit(1);
+        });
+    process::exit(status.code().unwrap_or(1));
+}
