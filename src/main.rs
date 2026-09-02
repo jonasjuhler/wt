@@ -11,7 +11,7 @@ use clap::Parser;
 use clap_complete::engine::ArgValueCandidates;
 use clap_complete::env::CompleteEnv;
 
-/// Git worktree wrapper with automatic path layout, setup, and Cursor launch.
+/// Git worktree wrapper with automatic path layout and setup.
 ///
 /// Any subcommand other than `add` is passed through directly to `git worktree`:
 ///
@@ -38,11 +38,15 @@ use clap_complete::env::CompleteEnv;
 #[derive(Parser)]
 #[command(name = "wt", version, about, long_about = None)]
 enum Cli {
-    /// Create a worktree for <branch> and open it in Cursor
+    /// Create a worktree for <branch> and run setup
     #[command(long_about = "\
-Create a worktree for <branch> and open it in Cursor.
+Create a worktree for <branch> and run setup.
 
-The branch is created if it does not already exist.
+If the branch does not exist it is created from the repo's default branch
+(origin/HEAD, usually origin/main) after fetching it, so new work always
+starts from the latest main rather than whatever is currently checked out.
+Use --base <ref> to start from something else. An existing branch is
+checked out as-is.
 
 Path resolution (first match wins):
   -p <path>        Use this exact directory for the worktree.
@@ -59,7 +63,7 @@ Examples:
   wt add my-feature
   wt add hotfix/login          # directory: <WORKTREES_PATH>/<repo>/hotfix-login
   wt add -p /tmp/scratch feat  # exact path, bypasses WORKTREES_PATH layout
-  wt add --no-cursor my-feat
+  wt add --base origin/develop my-feat
   wt add --no-setup my-feat
 ")]
     Add {
@@ -67,9 +71,9 @@ Examples:
         #[arg(short = 'p', long = "path")]
         path: Option<String>,
 
-        /// Do not open Cursor after creating the worktree
+        /// Ref to create the new branch from (default: origin/HEAD, i.e. origin/main)
         #[arg(long)]
-        no_cursor: bool,
+        base: Option<String>,
 
         /// Do not run .wt/config.json setup (copyFiles + installCommands)
         #[arg(long)]
@@ -107,14 +111,14 @@ fn main() {
             match cli {
                 Cli::Add {
                     path,
-                    no_cursor,
+                    base,
                     no_setup,
                     branch,
                 } => {
                     add::run(add::AddArgs {
                         branch,
                         path,
-                        no_cursor,
+                        base,
                         no_setup,
                     });
                 }

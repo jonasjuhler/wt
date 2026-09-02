@@ -1,6 +1,6 @@
 # wt
 
-A Rust CLI wrapper around `git worktree` with a simplified `add` command, declarative post-setup via `.wt/config.json`, and automatic Cursor launch.
+A Rust CLI wrapper around `git worktree` with a simplified `add` command and declarative post-setup via `.wt/config.json`.
 
 ## Install
 
@@ -14,7 +14,7 @@ cp target/release/wt ~/.local/bin/   # or anywhere on your PATH
 ```text
 wt -h | --help
 wt <subcommand> [args...]           # passed through to: git worktree (except add/remove)
-wt add [--no-cursor] [--no-setup] [-p <path>] <branch>
+wt add [--no-setup] [-p <path>] [--base <ref>] <branch>
 wt remove <branch>
 ```
 
@@ -32,7 +32,9 @@ Re-source your shell or open a new terminal after installing `wt` on your `PATH`
 
 ### `wt add`
 
-Creates a worktree for `<branch>` (creating the branch if it doesn't exist), runs optional setup, and opens the worktree in Cursor.
+Creates a worktree for `<branch>` and runs optional setup.
+
+If `<branch>` doesn't exist yet, it is created from the repo's default branch, not from whatever is checked out where you run the command. `wt` reads `origin/HEAD` (falling back to `main`, then `master`), fetches it, and starts the new branch from `origin/<default>` with tracking disabled. Offline or without a remote it uses the local default branch instead. Pass `--base <ref>` to start from something else. An existing branch is checked out as-is.
 
 **Where the worktree is created:**
 
@@ -49,7 +51,7 @@ The branch name is sanitized for safe filesystem use: `/` and other special char
 | Flag          | Effect                                                     |
 | ------------- | ---------------------------------------------------------- |
 | `-p <path>`   | Exact filesystem path for the new worktree                 |
-| `--no-cursor` | Skip opening Cursor                                        |
+| `--base <ref>` | Ref to create a new branch from (default: `origin/HEAD`)  |
 | `--no-setup`  | Skip `.wt/config.json` setup (copyFiles + installCommands) |
 
 ### Examples
@@ -60,7 +62,7 @@ export WORKTREES_PATH=~/worktrees
 wt add my-feature                          # worktree at ~/worktrees/myrepo/my-feature
 wt add hotfix/max-games                    # worktree at ~/worktrees/myrepo/hotfix-max-games
 wt add -p /tmp/scratch my-feature          # worktree at /tmp/scratch (exact, no sanitization)
-wt add --no-cursor my-feature              # don't open Cursor
+wt add --base origin/develop my-feature    # branch off develop instead of main
 wt add --no-setup my-feature               # skip config.json setup
 wt list                                    # passthrough to git worktree list
 ```
