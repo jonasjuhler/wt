@@ -83,8 +83,19 @@ Examples:
         branch: String,
     },
 
-    /// Remove a worktree and its local branch (fails if remote branch still exists or is unmerged)
+    /// Remove a worktree and its local branch (supports regular and squash merges)
+    #[command(long_about = "\
+Remove a worktree and its local branch.
+
+Verifies the remote branch has been deleted and the branch is merged into the
+default branch (both regular merges and squash merges are detected). Pass
+-f/--force to remove an unmerged, dirty, or still-on-remote worktree and branch.
+")]
     Remove {
+        /// Force removal even if the branch is unmerged, still on remote, or the worktree is dirty
+        #[arg(short = 'f', long)]
+        force: bool,
+
         /// Branch name whose worktree should be removed
         #[arg(add = ArgValueCandidates::new(remove::worktree_branch_candidates))]
         branch: String,
@@ -122,8 +133,8 @@ fn main() {
                         no_setup,
                     });
                 }
-                Cli::Remove { branch } => {
-                    remove::run(remove::RemoveArgs { branch });
+                Cli::Remove { force, branch } => {
+                    remove::run(remove::RemoveArgs { branch, force });
                 }
             }
         }

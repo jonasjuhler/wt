@@ -15,7 +15,7 @@ cp target/release/wt ~/.local/bin/   # or anywhere on your PATH
 wt -h | --help
 wt <subcommand> [args...]           # passed through to: git worktree (except add/remove)
 wt add [--no-setup] [-p <path>] [--base <ref>] <branch>
-wt remove <branch>
+wt remove [-f | --force] <branch>
 ```
 
 Subcommands other than `add` and `remove` are forwarded directly to `git worktree` (e.g. `wt list`, `wt prune`).
@@ -53,6 +53,12 @@ The branch name is sanitized for safe filesystem use: `/` and other special char
 | `-p <path>`   | Exact filesystem path for the new worktree                 |
 | `--base <ref>` | Ref to create a new branch from (default: `origin/HEAD`)  |
 | `--no-setup`  | Skip `.wt/config.json` setup (copyFiles + installCommands) |
+
+### `wt remove`
+
+Removes the worktree for `<branch>` and deletes its local branch.
+
+Before deleting anything, `wt` checks that `<branch>` has been deleted on `origin`, fetches and prunes `origin`, and verifies that `<branch>` is merged into the default branch — detecting regular merges, rebased/cherry-picked branches, and squash merges (even when local `main` is behind `origin/main` or later commits touched the same files). Pass `-f` / `--force` to remove an unmerged, dirty, or still-on-remote worktree and branch anyway.
 
 ### Examples
 
